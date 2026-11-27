@@ -1,0 +1,25 @@
+
+; Load the new GDT and reload segment registers
+
+section .text
+bits 32
+
+global gdt_flush
+
+gdt_flush:
+    mov eax, [esp + 4]
+    lgdt [eax]
+
+    mov ax, 0x10
+
+    mov ds, ax
+    mov es, ax
+    mov fs, ax
+    mov gs, ax
+    mov ss, ax
+
+    ; Reload CS using the new code selector
+    jmp 0x08:.flush
+
+.flush:
+    ret
