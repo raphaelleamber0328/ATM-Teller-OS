@@ -6,6 +6,7 @@
 #include "drivers/video/vga.h"
 #include "banking/account.h"
 #include "banking/banking.h"
+#include "teller/teller.h"
 
 #define INPUT_SIZE 32
 
@@ -183,6 +184,7 @@ static void display_menu(const char* account_name)
     vga_write("  2. Deposit\n");
     vga_write("  3. Withdraw\n");
     vga_write("  4. Logout\n");
+    vga_write("  5. Multiple Teller Simulation\n");
     vga_write("----------------------------------------\n\n");
 }
 
@@ -305,11 +307,16 @@ static void account_session(
             wait_for_enter();
             return;
         }
+        else if (choice[0] == '5' && choice[1] == '\0')
+        {
+            teller_run_demo();
+        }
         else
         {
-            vga_write("\nInvalid option. Please select 1 to 4.\n");
+            vga_write("\nInvalid option. Please select 1 to 5.\n");
             wait_for_enter();
         }
+
     }
 }
 
