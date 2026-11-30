@@ -14,6 +14,8 @@
 #include "sync/semaphore.h"
 #include "resource/banker.h"
 #include "teller/teller.h"
+#include "banking/history.h"
+#define ENABLE_STARTUP_TESTS 0
 
 static void teller_one(void)
 {
@@ -689,6 +691,8 @@ vga_initialize();
 
 account_initialize();
 
+history_initialize();
+
 /* Initialize PIT at 100 Hz */
 pit_initialize(100);
 
@@ -727,19 +731,21 @@ vga_write("Timer interrupt test PASSED!\n");
 vga_write("100 timer ticks received.\n");
 
 /* Test kernel-level task switching */
-test_context_switch();
+/* Optional kernel self-tests */
+if (ENABLE_STARTUP_TESTS)
+{
+    test_context_switch();
+    test_sjf_scheduler();
+    test_mutex_synchronization();
+    test_semaphore_synchronization();
+    test_banker_algorithm();
+    teller_run_demo();
+}
 
-test_sjf_scheduler();
-
-test_mutex_synchronization();
-
-test_semaphore_synchronization();
-
-test_banker_algorithm();
-
-teller_run_demo();
 
 /* Start the ATM interface */
+
+vga_clear();
 shell_run();
 
 /* Keep the kernel running after shell exit */

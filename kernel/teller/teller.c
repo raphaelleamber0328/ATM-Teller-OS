@@ -22,6 +22,7 @@ static Account* demo_account;
 static uint32_t banker_waiting;
 static uint32_t observed_balance;
 static int demo_failed;
+static int show_resource_logs = 0;
 static uint32_t unsafe_requests;
 
 /* Resources required by each transaction */
@@ -43,7 +44,11 @@ static int acquire_resources(uint32_t teller)
 
         if (result == BANKER_GRANTED)
         {
-            vga_write("  Banker: GRANTED\n");
+            if (show_resource_logs)
+            {
+                vga_write("  Banker: GRANTED\n");
+            }
+
             return 0;
         }
 
@@ -220,6 +225,8 @@ static void teller_three_task(void)
 /* Integrated multiple teller demonstration */
 void teller_run_demo(void)
 {
+    show_resource_logs = 1;
+
     vga_clear();
 
     vga_write("========================================\n");
@@ -449,6 +456,8 @@ static BankingResult execute_customer_request(
         return BANKING_INVALID_AMOUNT;
     }
 
+    show_resource_logs = 0;
+    
     customer_request.operation = operation;
     customer_request.account_number = account_number;
     customer_request.amount = amount;
