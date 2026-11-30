@@ -167,3 +167,46 @@ void task_yield(void)
         kernel_stack_pointer
     );
 }
+
+
+/* Return the currently running task index */
+int task_get_current(void)
+{
+    return current_task;
+}
+
+/* Block the current task */
+void task_block(void)
+{
+    if (current_task < 0)
+    {
+        return;
+    }
+
+    Task* task = &tasks[current_task];
+
+    task->state = TASK_BLOCKED;
+
+    context_switch(
+        &task->stack_pointer,
+        kernel_stack_pointer
+    );
+}
+
+/* Wake a blocked task */
+int task_wake(uint32_t index)
+{
+    if (index >= task_count)
+    {
+        return -1;
+    }
+
+    if (tasks[index].state != TASK_BLOCKED)
+    {
+        return -1;
+    }
+
+    tasks[index].state = TASK_READY;
+
+    return 0;
+}

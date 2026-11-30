@@ -38,4 +38,10 @@ int task_run(uint32_t index);
 
 void task_yield(void);
 
+int task_get_current(void);
+
+void task_block(void);
+
+int task_wake(uint32_t index);
+
 #endif
