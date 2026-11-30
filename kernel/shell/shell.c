@@ -6,6 +6,8 @@
 #include "drivers/video/vga.h"
 #include "banking/account.h"
 #include "banking/banking.h"
+#include "banking/history.h"
+#include "teller/teller.h"
 
 #define INPUT_SIZE 32
 
@@ -136,7 +138,9 @@ static void display_banking_error(BankingResult result)
         case BANKING_BALANCE_OVERFLOW:
             vga_write("Balance limit exceeded.\n");
             break;
-
+        case BANKING_SYSTEM_ERROR:
+            vga_write("Transaction scheduling failed.\n");
+            break;
         default:
             vga_write("Transaction failed.\n");
             break;
@@ -183,6 +187,8 @@ static void display_menu(const char* account_name)
     vga_write("  2. Deposit\n");
     vga_write("  3. Withdraw\n");
     vga_write("  4. Logout\n");
+    vga_write("  5. Multiple Teller Simulation\n");
+    vga_write("  6. Transaction History\n");
     vga_write("----------------------------------------\n\n");
 }
 
@@ -192,7 +198,7 @@ static void check_balance(const char* account_number)
     uint32_t balance = 0;
 
     BankingResult result =
-        banking_balance(account_number, &balance);
+        teller_balance(account_number, &balance);
 
     vga_write("\n");
 
@@ -242,18 +248,20 @@ static void perform_transaction(
 
     if (is_deposit)
     {
-        result = banking_deposit(account_number, amount);
+        result = teller_deposit(account_number, amount);
     }
     else
     {
-        result = banking_withdraw(account_number, amount);
+        result = teller_withdraw(account_number, amount);
     }
 
     vga_write("\n");
 
+
     if (result == BANKING_SUCCESS)
     {
-        if (is_deposit)
+    if (is_deposit)
+
         {
             vga_write("Deposit successful!\n");
         }
@@ -270,6 +278,96 @@ static void perform_transaction(
     {
         display_banking_error(result);
     }
+
+    wait_for_enter();
+}
+
+
+/* Display the logged-in account's transaction history */
+static void display_transaction_history(
+    const char* account_number)
+{
+    vga_clear();
+
+    vga_write("========================================\n");
+    vga_write("          TRANSACTION HISTORY\n");
+    vga_write("========================================\n\n");
+
+    Account* account = account_find(account_number);
+
+    if (account == 0)
+    {
+        vga_write("Account not found.\n");
+        wait_for_enter();
+        return;
+    }
+
+    vga_write("Account holder: ");
+    vga_write(account->account_name);
+    vga_write("\n\n");
+
+    uint32_t count = history_get_count(account->account_id);
+
+    if (count == 0)
+    {
+        vga_write("No transactions recorded yet.\n");
+    }
+    else
+    {
+        vga_write("ID | TYPE | AMOUNT | BALANCE\n");
+        vga_write("----------------------------------------\n");
+
+        for (uint32_t i = 0; i < count; i++)
+        {
+            const TransactionRecord* record =
+                history_get(account->account_id, i);
+
+            if (record == 0)
+            {
+                continue;
+            }
+
+            print_number(record->transaction_id);
+
+            if (record->type == HISTORY_DEPOSIT)
+            {
+                vga_write(" | DEPOSIT  | ");
+            }
+            else
+            {
+                vga_write(" | WITHDRAW | ");
+            }
+
+            print_number(record->amount);
+
+            vga_write(" | ");
+
+            print_number(record->balance_after);
+
+            vga_write("\n");
+
+            /* Display ten records per page */
+            if ((i + 1) % 10 == 0 && i + 1 < count)
+            {
+                wait_for_enter();
+                vga_clear();
+
+                vga_write("TRANSACTION HISTORY (Continued)\n\n");
+                vga_write("ID | TYPE | AMOUNT | BALANCE\n");
+                vga_write("----------------------------------------\n");
+            }
+        }
+
+        vga_write("----------------------------------------\n");
+    }
+
+    vga_write("\nTotal records: ");
+    print_number(count);
+
+    vga_write("\nCurrent balance: ");
+    print_number(account->balance);
+
+    vga_write("\n");
 
     wait_for_enter();
 }
@@ -305,11 +403,21 @@ static void account_session(
             wait_for_enter();
             return;
         }
+        else if (choice[0] == '5' && choice[1] == '\0')
+        {
+            teller_run_demo();
+        }
+        else if (choice[0] == '6' && choice[1] == '\0')
+        {
+            display_transaction_history(account_number);
+        }
         else
         {
-            vga_write("\nInvalid option. Please select 1 to 4.\n");
+            vga_write("\nInvalid option. Please select 1 to 6.\n");
             wait_for_enter();
         }
+
+
     }
 }
 
