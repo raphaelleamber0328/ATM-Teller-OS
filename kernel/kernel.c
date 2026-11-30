@@ -13,6 +13,7 @@
 #include "sync/mutex.h"
 #include "sync/semaphore.h"
 #include "resource/banker.h"
+#include "teller/teller.h"
 
 static void teller_one(void)
 {
@@ -735,6 +736,8 @@ test_mutex_synchronization();
 test_semaphore_synchronization();
 
 test_banker_algorithm();
+
+teller_run_demo();
 
 /* Start the ATM interface */
 shell_run();
