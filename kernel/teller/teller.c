@@ -4,6 +4,7 @@
 #include "teller.h"
 #include "banking/account.h"
 #include "banking/banking.h"
+#include "banking/history.h"
 #include "process/task.h"
 #include "process/scheduler.h"
 #include "sync/mutex.h"
@@ -333,3 +334,221 @@ void teller_run_demo(void)
         __asm__ volatile ("hlt");
     }
 }
+
+
+/* Customer transaction types */
+typedef enum
+{
+    TELLER_BALANCE,
+    TELLER_DEPOSIT,
+    TELLER_WITHDRAW
+} TellerOperation;
+
+/* Information about the current customer request */
+typedef struct
+{
+    TellerOperation operation;
+    const char* account_number;
+    uint32_t amount;
+    uint32_t balance;
+    BankingResult result;
+
+} TellerRequest;
+
+static TellerRequest customer_request;
+
+/* Execute a customer request as a kernel task */
+static void customer_transaction_task(void)
+{
+    if (begin_transaction(0) != 0)
+    {
+        customer_request.result = BANKING_SYSTEM_ERROR;
+        return;
+    }
+
+    switch (customer_request.operation)
+    {
+        case TELLER_BALANCE:
+
+            customer_request.result = banking_balance(
+                customer_request.account_number,
+                &customer_request.balance
+            );
+
+            break;
+
+        case TELLER_DEPOSIT:
+
+            customer_request.result = banking_deposit(
+                customer_request.account_number,
+                customer_request.amount
+            );
+
+            break;
+
+        case TELLER_WITHDRAW:
+
+            customer_request.result = banking_withdraw(
+                customer_request.account_number,
+                customer_request.amount
+            );
+
+            break;
+
+        default:
+
+            customer_request.result = BANKING_SYSTEM_ERROR;
+            break;
+    }
+
+    /* Record successful transactions while holding the mutex */
+    if (customer_request.result == BANKING_SUCCESS &&
+        customer_request.operation != TELLER_BALANCE)
+    {
+        Account* account = account_find(
+            customer_request.account_number
+        );
+
+        if (account != 0)
+        {
+            history_record(
+                account->account_id,
+                customer_request.operation == TELLER_DEPOSIT
+                    ? HISTORY_DEPOSIT
+                    : HISTORY_WITHDRAWAL,
+                customer_request.amount,
+                account->balance
+            );
+        }
+    }
+
+    /* Release the mutex, semaphore and Banker resources */
+    end_transaction(0);
+}
+
+/* Submit a customer request to the scheduler */
+static BankingResult execute_customer_request(
+    TellerOperation operation,
+    const char* account_number,
+    uint32_t amount,
+    uint32_t* balance)
+{
+    /* This function must run from the shell/kernel context */
+    if (task_get_current() != -1)
+    {
+        return BANKING_SYSTEM_ERROR;
+    }
+
+    if (account_number == 0)
+    {
+        return BANKING_ACCOUNT_NOT_FOUND;
+    }
+
+    if (operation == TELLER_BALANCE && balance == 0)
+    {
+        return BANKING_INVALID_AMOUNT;
+    }
+
+    customer_request.operation = operation;
+    customer_request.account_number = account_number;
+    customer_request.amount = amount;
+    customer_request.balance = 0;
+    customer_request.result = BANKING_SYSTEM_ERROR;
+
+    /* Initialize task and resource management */
+    task_initialize();
+
+    mutex_initialize(&account_mutex);
+    semaphore_initialize(&printers, 2);
+    banker_initialize(&resource_manager);
+
+    banker_waiting = 0;
+    unsafe_requests = 0;
+    demo_failed = 0;
+
+    /* Estimated CPU burst for each operation */
+    uint32_t burst_time = 3;
+
+    if (operation == TELLER_BALANCE)
+    {
+        burst_time = 1;
+    }
+    else if (operation == TELLER_WITHDRAW)
+    {
+        burst_time = 5;
+    }
+
+    int task = task_create(
+        customer_transaction_task,
+        burst_time
+    );
+
+    if (task < 0)
+    {
+        return BANKING_SYSTEM_ERROR;
+    }
+
+    /* Dispatch the transaction through SJF */
+    scheduler_run();
+
+    const Task* completed = task_get((uint32_t)task);
+
+    if (completed == 0 ||
+        completed->state != TASK_FINISHED)
+    {
+        return BANKING_SYSTEM_ERROR;
+    }
+
+    if (demo_failed)
+    {
+        vga_write("\nWarning: Resource management error.\n");
+    }
+
+    if (customer_request.result == BANKING_SUCCESS &&
+        balance != 0)
+    {
+        *balance = customer_request.balance;
+    }
+
+    return customer_request.result;
+}
+
+/* Scheduled balance inquiry */
+BankingResult teller_balance(
+    const char* account_number,
+    uint32_t* balance)
+{
+    return execute_customer_request(
+        TELLER_BALANCE,
+        account_number,
+        0,
+        balance
+    );
+}
+
+/* Scheduled deposit */
+BankingResult teller_deposit(
+    const char* account_number,
+    uint32_t amount)
+{
+    return execute_customer_request(
+        TELLER_DEPOSIT,
+        account_number,
+        amount,
+        0
+    );
+}
+
+/* Scheduled withdrawal */
+BankingResult teller_withdraw(
+    const char* account_number,
+    uint32_t amount)
+{
+    return execute_customer_request(
+        TELLER_WITHDRAW,
+        account_number,
+        amount,
+        0
+    );
+}
+

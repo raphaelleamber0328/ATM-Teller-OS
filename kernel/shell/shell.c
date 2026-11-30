@@ -138,7 +138,9 @@ static void display_banking_error(BankingResult result)
         case BANKING_BALANCE_OVERFLOW:
             vga_write("Balance limit exceeded.\n");
             break;
-
+        case BANKING_SYSTEM_ERROR:
+            vga_write("Transaction scheduling failed.\n");
+            break;
         default:
             vga_write("Transaction failed.\n");
             break;
@@ -196,7 +198,7 @@ static void check_balance(const char* account_number)
     uint32_t balance = 0;
 
     BankingResult result =
-        banking_balance(account_number, &balance);
+        teller_balance(account_number, &balance);
 
     vga_write("\n");
 
@@ -246,11 +248,11 @@ static void perform_transaction(
 
     if (is_deposit)
     {
-        result = banking_deposit(account_number, amount);
+        result = teller_deposit(account_number, amount);
     }
     else
     {
-        result = banking_withdraw(account_number, amount);
+        result = teller_withdraw(account_number, amount);
     }
 
     vga_write("\n");
@@ -258,18 +260,6 @@ static void perform_transaction(
 
     if (result == BANKING_SUCCESS)
     {
-    Account* account = account_find(account_number);
-
-    if (account != 0)
-    {
-        history_record(
-            account->account_id,
-            is_deposit ? HISTORY_DEPOSIT : HISTORY_WITHDRAWAL,
-            amount,
-            account->balance
-        );
-    }
-
     if (is_deposit)
 
         {
